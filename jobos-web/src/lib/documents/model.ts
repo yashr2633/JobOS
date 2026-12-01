@@ -1,5 +1,5 @@
 import { parseResumeDocument, type ResumeDocument } from "../resume/documentModel.ts";
-import { validateResumeFormat, type ResumeFormatInput } from "../resume/templates.ts";
+import { resumePlainText, validateResumeFormat, type ResumeFormatInput } from "../resume/templates.ts";
 
 export type DocumentKind = "resume" | "letter";
 export interface BuilderSection { id: string; title: string; body: string }
@@ -83,12 +83,59 @@ export function importResumeText(text: string): BuilderResume {
     : { name: "", headline: "", contact: "", sections: [{ id: "imported", title: "IMPORTED CONTENT", body: text.trim() }] };
 }
 
+function jobTerms(jobDescription: string): Set<string> {
+  return new Set((jobDescription.toLowerCase().match(/[a-z][a-z0-9+#.]{2,}/g) ?? []).filter(term => !["the", "and", "with", "for", "you", "your", "our", "will", "are", "this", "that", "have"].includes(term)));
+}
+
+function byJobRelevance(lines: string[], terms: Set<string>): string[] {
+  return lines.map(text => ({ text, points: [...terms].filter(term => text.toLowerCase().includes(term)).length }))
+    .sort((a, b) => b.points - a.points).map(item => item.text);
+}
+
 /** Rank existing evidence; never turn JD requirements into candidate facts. */
 export function relevantLetterFacts(facts: string, jobDescription: string): string[] {
-  const terms = new Set((jobDescription.toLowerCase().match(/[a-z][a-z0-9+#.]{2,}/g) ?? []).filter(term => !["the", "and", "with", "for", "you", "your", "our", "will", "are", "this", "that", "have"].includes(term)));
-  return facts.split(/\n/).map(line => line.replace(/^\s*[-•*]\s*/, "").trim()).filter(Boolean)
-    .map((text, index) => ({ text, index, points: [...terms].filter(term => text.toLowerCase().includes(term)).length }))
-    .sort((a, b) => b.points - a.points || a.index - b.index).slice(0, 4).map(item => item.text);
+  const lines = facts.split(/\n/).map(line => line.replace(/^\s*[-•*]\s*/, "").trim()).filter(Boolean);
+  return byJobRelevance(lines, jobTerms(jobDescription)).slice(0, 4);
+}
+
+/** Preserve the source text and section order, including each role and date. */
+export function prioritizeResumeForJob(source: string, jobDescription: string): string {
+  const document = parseResumeDocument(source);
+  const terms = jobTerms(jobDescription);
+  for (const section of document.sections) {
+    for (const block of section.blocks) {
+      if (block.kind === "bullets") block.items = byJobRelevance(block.items, terms);
+    }
+    if (/\bskills\b/i.test(section.heading) && section.blocks.every(block => block.kind === "line")) {
+      const lines = byJobRelevance(section.blocks.map(block => block.text), terms);
+      section.blocks = lines.map(text => ({ kind: "line", text, emphasized: false }));
+    }
+  }
+  return resumePlainText(document);
+}
+
+/** Build an editable letter out of the role and work actually described in the resume. */
+export function createResumeCoverLetter(resumeText: string, role: string, company: string, jobDescription: string): CoverLetter {
+  const resume = importResumeText(resumeText);
+  const setting = { ...emptyLetter(), name: resume.name, contact: resume.contact, mode: "tailored" as const, role: role.trim(), company: company.trim(), jobDescription };
+  const evidence = resume.sections.filter(section => /experience|employment|projects?|internship|volunteer/i.test(section.title));
+  const evidenceLines = evidence.flatMap(section => section.body.split("\n"));
+  const work = /^(?:built|created|developed|analyzed|analysed|wrote|managed|led|designed|delivered|implemented|maintained|improved|documented|prepared|reconciled|supported|produced|tested|automated|assisted|worked|compiled|coordinated|conducted|trained|reviewed|performed|contributed|used|tracked|researched|resolved)\s/i;
+  const sourcedActions = evidenceLines.map(line => line.replace(/^\s*[-•*]\s*/, "").trim()).filter(line => work.test(line));
+  const selected = relevantLetterFacts(sourcedActions.join("\n"), jobDescription).slice(0, 2);
+  if (!selected.length) {
+    const facts = (evidence.length ? evidence : resume.sections).map(section => section.body).join("\n");
+    const data = { ...setting, facts };
+    return { ...data, body: createLetterDraft(data) };
+  }
+  const evidenceParagraph = selected.map(fact => `I ${fact[0].toLowerCase()}${fact.slice(1).replace(/[.!?]+$/, "")}.`).join(" ");
+  return { ...setting, facts: selected.join("\n"), body: [
+    `Dear ${setting.recipient},`,
+    `I am applying for the ${setting.role} position${setting.company ? ` at ${setting.company}` : ""}.`,
+    evidenceParagraph,
+    "I would welcome the opportunity to discuss how this experience could help your team. Thank you for considering my application.",
+    `Kind regards,${setting.name ? `\n${setting.name}` : ""}`,
+  ].join("\n\n") };
 }
 export function createLetterDraft(data: CoverLetter): string {
   const facts = relevantLetterFacts(data.facts, data.mode === "tailored" ? data.jobDescription : "");

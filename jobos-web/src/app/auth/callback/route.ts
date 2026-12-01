@@ -11,7 +11,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { safeNextPath } from "@/lib/supabase/safeNextPath";
-import { PRODUCTION_APP_ORIGIN, VERCEL_APP_ORIGIN } from "@/lib/supabase/oauthRedirect";
+import { supabaseCallbackRedirectLocation } from "@/lib/supabase/oauthRedirect";
 
 /**
  * Only allow same-origin relative paths as a post-login destination, so a
@@ -55,11 +55,12 @@ function classifyProviderError(description: string): string {
 
 export async function GET(request: Request) {
   const requestUrl = new URL(request.url);
-  // Normalize vercel.app to the canonical production domain for all redirects.
-  // This ensures users who start on jobtrackos.online stay on jobtrackos.online
-  // throughout the OAuth flow, even if the request arrives via vercel.app.
-  const rawOrigin = requestUrl.origin;
-  const origin = rawOrigin === VERCEL_APP_ORIGIN ? PRODUCTION_APP_ORIGIN : rawOrigin;
+  // A hosting proxy can give the route an internal deploy URL. A relative
+  // Location keeps the browser and its session cookies on the public host.
+  const redirectTo = (path: string) => new NextResponse(null, {
+    status: 307,
+    headers: { Location: supabaseCallbackRedirectLocation(requestUrl.origin, path) },
+  });
 
   const code = requestUrl.searchParams.get("code");
   const next = safeNextPath(requestUrl.searchParams.get("next"));
@@ -79,17 +80,13 @@ export async function GET(request: Request) {
       reason,
       redactCredentials(providerErrorDescription)
     );
-    return NextResponse.redirect(
-      new URL(`/login?auth_error=${reason}`, origin)
-    );
+    return redirectTo(`/login?auth_error=${reason}`);
   }
 
   if (!code) {
     // Previously this still redirected to "/", where middleware saw no session
     // and bounced to /login with no explanation.
-    return NextResponse.redirect(
-      new URL("/login?auth_error=missing_code", origin)
-    );
+    return redirectTo("/login?auth_error=missing_code");
   }
 
   const supabase = await createClient();
@@ -100,8 +97,8 @@ export async function GET(request: Request) {
       "[auth/callback] Code exchange failed:",
       redactCredentials(error.message)
     );
-    return NextResponse.redirect(new URL("/login?auth_error=exchange", origin));
+    return redirectTo("/login?auth_error=exchange");
   }
 
-  return NextResponse.redirect(new URL(next, origin));
+  return redirectTo(next);
 }

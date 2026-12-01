@@ -12,9 +12,9 @@ test("encoded page and decoded metadata params resolve the same safe source ID",
   assert.equal(opportunityId(encodeURIComponent(id)), id);
   for (const invalid of [encodeURIComponent(encodeURIComponent(id)), "%ZZ", "https://example.com", "../private", "greenhouse:example:123/secret", "himalayas:india:123"]) assert.equal(opportunityId(invalid), null);
 });
-test("ATS description stubs remain discoverable while incomplete rich data and URL-dependent remote IDs are excluded", () => {
+test("ATS stubs are left out of the sitemap and cannot emit incomplete rich data", () => {
   const stub = job({ id: "smartrecruiters:ServiceNow:123", source: "SmartRecruiters", board: "ServiceNow", description: "", descriptionPending: true, postedAt: null });
-  assert.equal(opportunitySitemap([stub], now).length, 1);
+  assert.equal(opportunitySitemap([stub], now).length, 0);
   assert.equal(jobPosting(stub, now), null);
   assert.equal(opportunitySitemap([job({ id: "himalayas:india:123", source: "Himalayas" })], now).length, 0);
 });
@@ -50,6 +50,16 @@ test("structured descriptions preserve visible source facts and prevent script t
   const remote = jobPosting(job({ workMode: "Remote", location: "Remote, India" }), now)!;
   assert.ok("jobLocationType" in remote);
   assert.equal(remote.jobLocationType, "TELECOMMUTE");
+});
+test("provider employment codes and explicit city and region survive schema normalization", () => {
+  const supplied = job({ employmentType: "FullTime", location: "Bengaluru · Karnataka · India" });
+  const schema = jobPosting(supplied, now)!;
+  assert.equal(schema.employmentType, "FULL_TIME");
+  assert.ok("jobLocation" in schema);
+  assert.deepEqual(schema.jobLocation.address, { "@type": "PostalAddress", addressCountry: "IN", addressLocality: "Bengaluru", addressRegion: "Karnataka" });
+  assert.ok(!("employmentType" in jobPosting(job({ employmentType: "Flexible" }), now)!));
+  assert.ok(!("postalCode" in schema.jobLocation.address));
+  assert.ok(!("streetAddress" in schema.jobLocation.address));
 });
 test("personal homepage searches are excluded while ordinary campaign attribution remains canonical", () => {
   assert.deepEqual(homepageMetadata([], { q: "Analyst" }).robots, { index: false, follow: true });

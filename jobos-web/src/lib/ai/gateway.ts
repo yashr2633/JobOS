@@ -173,6 +173,8 @@ export interface GenerateStructuredParams<T> {
   label: string;
   maxTokens?: number;
   timeoutMs?: number;
+  /** Limit same-provider retries for time-sensitive workflows. */
+  maxRetries?: number;
   /** Optional shared deadline across stages/retries, before the hosting limit. */
   deadlineAt?: number;
   requestId?: string;
@@ -274,7 +276,7 @@ async function runChain<T>(
       params,
       maxTokens,
       timeoutMs,
-      maxRetries: config.maxRetries,
+      maxRetries: params.maxRetries ?? config.maxRetries,
       requestId,
       attempts,
     });

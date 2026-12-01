@@ -24,6 +24,8 @@ import { getApplicationIntelligenceInput } from "@/lib/api/intelligence";
 import { fetchResume } from "@/lib/api/resumes";
 import { validateInputText } from "@/lib/ai/schemas";
 import { generateStructured, AiGatewayError } from "@/lib/ai/gateway";
+import { recordProductEvent } from "@/lib/analytics/productServer";
+import { prioritizeResumeForJob } from "@/lib/documents/model";
 import {
   TAILOR_RESUME_SYSTEM,
   TAILORING_NOTE,
@@ -101,7 +103,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       task: "deep",
       validate: (value) => validateTailoredResumeAgainstSource(value, resumeText),
       maxTokens: 6_000,
-      deadlineAt: Date.now() + 45_000,
+      timeoutMs: 8_000,
+      maxRetries: 0,
+      deadlineAt: Date.now() + 26_000,
       label: "resume_tailor",
     });
 
@@ -110,6 +114,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     // does not literally appear in the resume is dropped. A prompt instruction
     // cannot enforce that; this can.
     const verified = verifyTailoredResume(result.value, resumeText);
+    await recordProductEvent(user.id, "resume_tailored", { workflow: "resume_tailor" });
 
     return NextResponse.json(
       {
@@ -122,15 +127,14 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     );
   } catch (error: unknown) {
     if (error instanceof AiGatewayError) {
-      console.error(
-        "[tailor] AI gateway exhausted:",
-        JSON.stringify({ requestId: error.requestId, category: error.category })
-      );
-      return err(
-        "Resume tailoring is temporarily unavailable. Please try again in a moment.",
-        503
-      );
+      console.warn("[tailor] Using source-only draft:", JSON.stringify({ requestId: error.requestId, category: error.category }));
+      await recordProductEvent(user.id, "resume_tailored", { workflow: "resume_tailor", reason: error.category });
+      return NextResponse.json({
+        draft: prioritizeResumeForJob(resumeText, jdText),
+        note: "Your original wording is preserved. Skills and bullets relevant to this job were moved up where possible. Edit or export your draft below.",
+      });
     }
+    await recordProductEvent(user.id, "generation_failed", { workflow: "resume_tailor", reason: "unavailable" });
     console.error("[tailor] Unexpected error:", error);
     return err("Resume tailoring could not be completed. Please try again.", 500);
   }

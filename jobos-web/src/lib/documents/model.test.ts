@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { extractText } from "unpdf";
 import { extractRawText } from "mammoth";
-import { builderDocument, createLetterDraft, documentPath, emptyLetter, emptyResume, importResumeText, letterDocument, readWorkspaceDocument, relevantLetterFacts } from "./model.ts";
+import { builderDocument, createLetterDraft, createResumeCoverLetter, documentPath, emptyLetter, emptyResume, importResumeText, letterDocument, prioritizeResumeForJob, readWorkspaceDocument, relevantLetterFacts } from "./model.ts";
 import { resumePlainText } from "../resume/templates.ts";
 import { renderResumePdf } from "../resume/pdf.ts";
 import { renderResumeDocx } from "../resume/docx.ts";
@@ -65,6 +65,26 @@ test("Cover Letter exports retain the user's edited letter, facts and reading or
   const pdfText = String((await extractText(pdf, { mergePages: true })).text).replace(/\s+/g, " ");
   const docxText = (await extractRawText({ buffer: Buffer.from(docx) })).value.replace(/\s+/g, " ");
   for (const text of [pdfText, docxText]) { assert.ok(text.indexOf("Dear Hiring Team,") < text.indexOf("I am applying")); assert.match(text, /practice SQL dashboard/); assert.match(text, /sample@example.com/); }
+});
+
+const sourceResume = "Jordan QA\nEXPERIENCE\nReporting Associate, Example Data Studio | 2022 to 2025\n- Supported an internal training session.\n- Built SQL reporting dashboards.\nEDUCATION\nBachelor of Commerce, Example College";
+const selectedJob = "Prepare SQL reporting dashboards. Kubernetes and an MBA are preferred.";
+
+test("tailoring fallback prioritizes matching bullets without losing any source wording or sections", () => {
+  const draft = prioritizeResumeForJob(sourceResume, selectedJob);
+  assert.deepEqual(draft.split("\n").filter(Boolean).sort(), sourceResume.split("\n").sort());
+  assert.ok(draft.indexOf("Built SQL") < draft.indexOf("Supported an internal"));
+  assert.doesNotMatch(draft, /Kubernetes|MBA/);
+});
+
+test("one-click cover letters create a complete editable draft from the resume and selected job", () => {
+  const letter = createResumeCoverLetter(sourceResume, "Data Analyst", "Example Analytics", selectedJob);
+  assert.equal(letter.name, "Jordan QA");
+  assert.match(letter.body, /Dear Hiring Team,\n\nI am applying for the Data Analyst position at Example Analytics\./);
+  assert.match(letter.body, /I built SQL reporting dashboards\./);
+  assert.match(letter.body, /Kind regards,\nJordan QA$/);
+  assert.doesNotMatch(letter.body, /Kubernetes|MBA/);
+  assert.ok(readWorkspaceDocument({ version: 1, kind: "letter", label: "Tailored cover letter", data: letter, formatting: { templateId: "classic-original" } }));
 });
 test("document endpoints authenticate, enforce same-origin writes and do not accept a storage path", () => {
   const route = readFileSync("src/app/api/documents/route.ts", "utf8"), exporter = readFileSync("src/app/api/documents/export/route.ts", "utf8");

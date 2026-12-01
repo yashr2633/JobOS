@@ -2,8 +2,6 @@
 
 import { useCallback, useMemo, useState } from "react";
 import TailoredCoverLetter from "@/app/documents/TailoredCoverLetter";
-import FormatControls from "@/app/documents/FormatControls";
-import DocumentPreview from "@/app/documents/DocumentPreview";
 import {
   assembleTailoredText,
   TAILORING_NOTE,
@@ -13,12 +11,8 @@ import {
   parseResumeDocument,
   resumeFileStem,
 } from "@/lib/resume/documentModel";
-import { formatResumeDocument, resumeLayout, resumePlainText, type ResumeFormatInput } from "@/lib/resume/templates";
-import { DEFAULT_STUDIO_TEMPLATE } from "@/lib/resume/designs";
-import {
-  TAILOR_BEFORE_ANALYZE_HINT,
-  TAILOR_NEEDS_RESUME_HINT,
-} from "../flowState";
+import { DEFAULT_RESUME_TEMPLATE, formatResumeDocument, resumeLayout, resumePlainText } from "@/lib/resume/templates";
+import { TAILOR_NEEDS_RESUME_HINT } from "../flowState";
 
 interface TailorResumePanelProps {
   /** The application whose JD the resume is tailored to. */
@@ -28,8 +22,7 @@ interface TailorResumePanelProps {
   /** A readable name for the downloaded file. */
   applicationLabel: string;
   /**
-   * True once this application has an analysis result. Used ONLY to present
-   * tailoring as the recommended next step — it never gates the action.
+   * Resume tailoring unlocks after the current resume and job are analyzed.
    */
   analysisReady?: boolean;
   role?: string;
@@ -40,6 +33,8 @@ interface TailorResumePanelProps {
 type TailorStatus = "idle" | "tailoring" | "ready" | "error";
 type ExportFormat = "txt" | "docx" | "pdf";
 type ViewMode = "preview" | "edit" | "text";
+const formatting = { templateId: DEFAULT_RESUME_TEMPLATE };
+const layout = resumeLayout(formatting);
 
 /**
  * Tailor Resume — the natural continuation of a Resume Match analysis.
@@ -79,10 +74,8 @@ export default function TailorResumePanel({
   /** Which export is in flight, so only that button shows progress. */
   const [exporting, setExporting] = useState<ExportFormat | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
-  const [formatting, setFormatting] = useState<ResumeFormatInput>({ templateId: DEFAULT_STUDIO_TEMPLATE });
-  const layout = resumeLayout(formatting);
 
-  const canTailor = resumeId !== null && status !== "tailoring";
+  const canTailor = analysisReady && resumeId !== null && status !== "tailoring";
 
   const runTailor = useCallback(async () => {
     if (resumeId === null) return;
@@ -101,18 +94,24 @@ export default function TailorResumePanel({
 
       const data = (await response.json().catch(() => ({}))) as {
         tailored?: unknown;
+        draft?: string;
         note?: string;
         error?: string;
       };
 
-      if (!response.ok || !data.tailored) {
+      if (!response.ok) {
         throw new Error(data.error ?? "Resume tailoring could not be completed.");
       }
 
-      const validated = validateTailoredResume(data.tailored);
-      if (!validated.ok) throw new Error("The tailored resume was incomplete. Please try again.");
-      setDraft(assembleTailoredText(validated.value));
-      setChanges(validated.value.changes);
+      if (typeof data.draft === "string" && data.draft.trim()) {
+        setDraft(data.draft);
+        setChanges([]);
+      } else {
+        const validated = validateTailoredResume(data.tailored);
+        if (!validated.ok) throw new Error("The tailored resume was incomplete. Please try again.");
+        setDraft(assembleTailoredText(validated.value));
+        setChanges(validated.value.changes);
+      }
       setNote(data.note ?? TAILORING_NOTE);
       setView("preview");
       setStatus("ready");
@@ -131,7 +130,7 @@ export default function TailorResumePanel({
   );
 
   /** The structured view of the CURRENT draft — drives the preview. */
-  const preview = useMemo(() => formatResumeDocument(parseResumeDocument(draft), formatting), [draft, formatting]);
+  const preview = useMemo(() => formatResumeDocument(parseResumeDocument(draft), formatting), [draft]);
   const exportedDraft = useMemo(() => resumePlainText(preview), [preview]);
 
   /** Push bytes to the user as a download. */
@@ -198,7 +197,7 @@ export default function TailorResumePanel({
         setExporting(null);
       }
     },
-    [applicationId, applicationLabel, draft, exportedDraft, fileStem, formatting, saveBlob]
+    [applicationId, applicationLabel, draft, exportedDraft, fileStem, saveBlob]
   );
 
   return (
@@ -225,12 +224,6 @@ export default function TailorResumePanel({
 
       {resumeId === null && (
         <p className="mt-3 text-xs text-text-muted">{TAILOR_NEEDS_RESUME_HINT}</p>
-      )}
-
-      {/* Tailoring never requires an analysis. This only says which order we
-          recommend, and disappears once a result exists. */}
-      {resumeId !== null && status === "idle" && !analysisReady && (
-        <p className="mt-3 text-xs text-text-muted">{TAILOR_BEFORE_ANALYZE_HINT}</p>
       )}
 
       {error && (
@@ -260,7 +253,6 @@ export default function TailorResumePanel({
             </div>
           )}
 
-          <fieldset disabled={exporting !== null}><FormatControls value={formatting} onChange={setFormatting} /></fieldset>
           {/* All views and exports share the same ordered document. */}
           <div>
             <div className="mb-1.5 flex items-center justify-between gap-2">
@@ -304,7 +296,7 @@ export default function TailorResumePanel({
                   className="w-full rounded-md border border-border bg-bg px-3 py-2 font-mono text-xs leading-relaxed text-text focus:border-accent focus:outline-none"
                 />
               </>
-            ) : layout.design ? <DocumentPreview document={parseResumeDocument(draft)} formatting={formatting} /> : (
+            ) : (
               /* Rendered from the same model the exporters use, so this is a
                  faithful proof of what the DOCX/PDF will contain. */
               <div className="resume-document-preview max-h-[28rem] overflow-y-auto rounded-md border border-border bg-surface px-5 py-4" style={{ fontFamily: layout.font === "serif" ? "Times New Roman, serif" : "Arial, sans-serif", fontSize: `${layout.fontSize}pt`, lineHeight: layout.lineHeight, padding: `${layout.margin / 2}px` }}>
@@ -384,7 +376,7 @@ export default function TailorResumePanel({
                   disabled={exporting !== null}
                   className="rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-accent-fg transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  {exporting === "docx" ? "Preparing..." : "DOCX"}
+                  {exporting === "docx" ? "Preparing..." : "Download DOCX"}
                 </button>
                 <button
                   type="button"
@@ -392,7 +384,7 @@ export default function TailorResumePanel({
                   disabled={exporting !== null}
                   className="rounded-md border border-border-strong px-3 py-1.5 text-sm font-medium text-text transition-colors hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  {exporting === "pdf" ? "Preparing..." : "PDF"}
+                  {exporting === "pdf" ? "Preparing..." : "Download PDF"}
                 </button>
                 <button
                   type="button"
@@ -418,7 +410,7 @@ export default function TailorResumePanel({
           </div>
         </div>
       )}
-      <TailoredCoverLetter resumeText={status === "ready" ? draft : ""} resumeId={resumeId} formatting={formatting} role={role} company={company} jobDescription={jobDescription} sourceLabel={status === "ready" ? "your edited tailored resume" : "your selected resume"} />
+      <TailoredCoverLetter resumeId={resumeId} role={role} company={company} jobDescription={jobDescription} />
     </section>
   );
 }

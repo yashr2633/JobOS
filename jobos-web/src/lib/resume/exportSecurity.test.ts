@@ -199,7 +199,7 @@ test("the export layer touches nothing Gmail", () => {
 });
 
 // ---------------------------------------------------------------------------
-// I. Tailor is not gated behind Analyze, in the rendered component
+// I. The two tailoring actions have separate prerequisites
 // ---------------------------------------------------------------------------
 
 test("the flow rules never let analysis gate tailoring", () => {
@@ -209,17 +209,17 @@ test("the flow rules never let analysis gate tailoring", () => {
   assert.match(source, /const canTailor = ready/);
 });
 
-test("the tailor button is disabled only by a missing resume or an in-flight run", () => {
+test("resume tailoring stays locked until the current resume and job are analyzed", () => {
   const source = read(TAILOR_PANEL);
-  assert.match(source, /const canTailor = resumeId !== null && status !== "tailoring"/);
-  // `analysisReady` only selects styling, never `disabled`.
-  assert.doesNotMatch(source, /disabled=\{[^}]*analysisReady/);
+  assert.match(source, /const canTailor = analysisReady && resumeId !== null && status !== "tailoring"/);
+  assert.match(source, /disabled=\{!canTailor\}/);
 });
 
-test("Resume Match passes analysis state as presentation only", () => {
+test("the cover letter can be created from a resume and job before analysis", () => {
   const source = read("src/app/resume-match/components/ResumeMatchContent.tsx");
-  assert.match(source, /analysisReady=\{flow\.tailorIsNextStep\}/);
-  // The panel is rendered whenever an application is selected — not conditioned
-  // on an analysis existing.
+  const cover = read("src/app/documents/TailoredCoverLetter.tsx");
+  assert.match(source, /analysisReady=\{analysisReady\}/);
   assert.doesNotMatch(source, /analysisReady && \(?\s*<TailorResumePanel/);
+  assert.doesNotMatch(source, /<fieldset disabled=\{!analysisReady\}/);
+  assert.match(cover, /const ready = Boolean\(resumeId && role\.trim\(\) && jobDescription\.trim\(\)\)/);
 });

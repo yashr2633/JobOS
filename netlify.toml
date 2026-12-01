@@ -1,0 +1,29 @@
+[build]
+  base = "jobos-web"
+  # Keep server credentials out of Next.js build caches. Netlify supplies them to functions at runtime.
+  command = """
+    env \
+      -u SUPABASE_SERVICE_ROLE_KEY \
+      -u BREVO_API_KEY \
+      -u CRON_SECRET \
+      -u GOOGLE_CLIENT_SECRET \
+      -u ANTHROPIC_API_KEY \
+      -u GEMINI_API_KEY \
+      -u GROQ_API_KEY \
+      -u OPENROUTER_API_KEY \
+      -u PAYU_MERCHANT_KEY \
+      -u PAYU_MERCANT_KEY \
+      -u PAYU_MERCHANT_SALT \
+      -u RAZORPAY_KEY_ID \
+      -u RAZORPAY_KEY_SECRET \
+      -u RAZORPAY_WEBHOOK_SECRET \
+      npm run build
+    """
+  publish = ".next"
+
+[build.environment]
+  NODE_VERSION = "24"
+  VERCEL_ENV = "production"
+
+[[plugins]]
+  package = "@netlify/plugin-nextjs"

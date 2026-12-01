@@ -16,7 +16,8 @@ export async function GET(request:Request) {
  let accepted=0,checked=0;
  try {
  const {data:subscriptions,error}=await admin.from('job_alert_preferences').select('*').eq('email_enabled',true).not('email_consented_at','is',null).order('last_checked_at').limit(10); if(error) throw error;
- const {jobs}=await getCachedCatalog(),deadline=Date.now()+35000;
+ const deadline=Date.now()+35000;
+ let jobs: Awaited<ReturnType<typeof getCachedCatalog>>['jobs'] | undefined;
  for(const sub of subscriptions??[]) {
  if(Date.now()>deadline) break;
  const now=Date.now(),interval=(sub.frequency==='daily'?1:7)*86400000;
@@ -29,6 +30,7 @@ export async function GET(request:Request) {
  if(deliveries?.some(d=>d.status==='sending'||d.status==='unknown')) continue;
  const seen=new Set<string>((deliveries??[]).filter(d=>d.status==='accepted').flatMap(d=>d.job_keys as string[]));
  // First digest may include recent existing vacancies; later digests omit sent keys.
+ jobs ??= (await getCachedCatalog()).jobs;
  const matches=matchingAlertJobs(jobs,sub.query,sub.location,now-7*86400000,seen,now); if(!matches.length) continue;
  const day=new Date(now).toISOString().slice(0,10);
  const {count,error:countError}=await admin.from('job_alert_deliveries').select('id',{head:true,count:'exact'}).gte('created_at',`${day}T00:00:00Z`); if(countError) throw countError;

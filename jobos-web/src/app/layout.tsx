@@ -4,6 +4,9 @@ import "./globals.css";
 import { THEME_INIT_SCRIPT, ThemeProvider } from "./components/theme";
 import { GmailTokenProvider } from "@/lib/gmail/GmailTokenProvider";
 import { HOME_TITLE, HOME_DESCRIPTION, PRIVATE_ROBOTS, SITE_ORIGIN } from "@/lib/seo/metadata";
+import ProductAnalytics from "./components/ProductAnalytics";
+import { Suspense } from "react";
+import MetaPixel from "./components/MetaPixel";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -23,6 +26,11 @@ export const metadata: Metadata = {
     template: "%s · JobTrackOS",
   },
   applicationName: "JobTrackOS",
+  icons: {
+    icon: [{ url: "/favicon.png", type: "image/png", sizes: "96x96" }],
+    shortcut: "/favicon.png",
+    apple: "/apple-icon.png",
+  },
   verification: {
     google: "u1gIp8A23DWVeW47dbsKaoFSsMXwIGvH9LyRQcEFSPw",
   },
@@ -65,7 +73,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       </head>
       <body className="min-h-full flex flex-col">
         <GmailTokenProvider>
-          <ThemeProvider>{children}</ThemeProvider>
+          <ThemeProvider><ProductAnalytics /><Suspense fallback={null}><MetaPixel /></Suspense>{children}</ThemeProvider>
         </GmailTokenProvider>
       </body>
     </html>

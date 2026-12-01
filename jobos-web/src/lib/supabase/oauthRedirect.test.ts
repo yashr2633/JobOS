@@ -7,6 +7,7 @@ import {
   buildSupabaseOAuthCallbackUrl,
   LOCAL_APP_ORIGIN,
   PRODUCTION_APP_ORIGIN,
+  supabaseCallbackRedirectLocation,
   VERCEL_APP_ORIGIN,
 } from "./oauthRedirect.ts";
 
@@ -29,6 +30,12 @@ test("Google local callback preserves the localhost origin", () => {
     buildSupabaseOAuthCallbackUrl(LOCAL_APP_ORIGIN),
     "http://localhost:3000/auth/callback"
   );
+});
+
+test("OAuth completion stays on the browser host behind a hosting proxy", () => {
+  const destination = "/login?auth_error=missing_code";
+  assert.equal(supabaseCallbackRedirectLocation("https://deploy-id--jobtrackos.netlify.app", destination), destination);
+  assert.equal(supabaseCallbackRedirectLocation(VERCEL_APP_ORIGIN, destination), `https://jobtrackos.online${destination}`);
 });
 
 test("OAuth source guard keeps localhost out of the Supabase production path", () => {

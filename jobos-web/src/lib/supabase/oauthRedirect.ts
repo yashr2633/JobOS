@@ -3,6 +3,13 @@ export const PRODUCTION_APP_ORIGIN = "https://jobtrackos.online";
 export const VERCEL_APP_ORIGIN = "https://jobtrackos.vercel.app";
 export const LOCAL_APP_ORIGIN = "http://localhost:3000";
 
+/** Keep a validated callback destination on the host the browser actually used. */
+export function supabaseCallbackRedirectLocation(requestOrigin: string, destination: string): string {
+  return requestOrigin === VERCEL_APP_ORIGIN
+    ? new URL(destination, PRODUCTION_APP_ORIGIN).href
+    : destination;
+}
+
 /**
  * Build the Supabase Auth callback from the browser's current origin.
  *

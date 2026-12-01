@@ -1,4 +1,6 @@
 "use client";
+import { metaJobView } from "@/lib/analytics/metaPixel";
+import { productEvent } from "@/lib/analytics/productClient";
 
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition, type FormEvent } from "react";
 import Link from "next/link";
@@ -150,9 +152,15 @@ export default function JobsWorkspace({ profile: initialProfile, states: initial
   }, [asOf]);
 
   useEffect(() => {
-    if (selected && dialog.current && !dialog.current.open) dialog.current.showModal();
+    if (selected && dialog.current && !dialog.current.open) { dialog.current.showModal(); productEvent("job_view", { jobId: selected }); }
     if (!selected) dialog.current?.close();
   }, [selected]);
+
+  const viewedJobId = selected && job ? job.id : null;
+  useEffect(() => {
+    metaJobView(viewedJobId);
+    return () => metaJobView(null);
+  }, [viewedJobId]);
 
   useEffect(() => {
     const selectedJob = selected ? allJobs.get(selected) : undefined;
@@ -205,7 +213,9 @@ export default function JobsWorkspace({ profile: initialProfile, states: initial
       .sort((a, b) => compareRanked(a, b, view === "latest"));
   }, [view, discovering, unavailable, closedIds, catalog.jobs, allJobs, currentDetails, stateMap, profile, resume, initialQuery, initialLocation, mode, experience, posted, initialCompany, initialQualification, category, employment, personalized, now, ranking]);
 
+  useEffect(() => { productEvent("job_search", { location: initialLocation, category: initialQuery }); }, [initialLocation, initialQuery]);
   async function act(jobId: string, action: string) {
+    if (action === "apply") productEvent("apply_click", { jobId });
     if (personalUnavailable) { setError("Reload to restore your saved account data before using application actions. The original employer listing is still available."); return; }
     if (busy) return;
     setBusy(true); setError(null); setNotice(null);
@@ -294,7 +304,7 @@ export default function JobsWorkspace({ profile: initialProfile, states: initial
         {messages}
         <section className="mt-5 rounded-xl border border-border bg-surface-2 p-4"><h3 className="text-sm font-semibold">Prepare a stronger application</h3><p className="mt-1 text-sm leading-6 text-text-secondary">Check the role against your resume, understand missing evidence, then use the Resume Match workspace to tailor and export.</p><div className="mt-3 flex flex-wrap gap-2"><Link className={primaryClass} href={`/resumes?job=${encodeURIComponent(job.id)}${job.source === "Himalayas" ? `&jobSource=${encodeURIComponent(job.sourceUrl)}` : ""}`}>Open Resume Match →</Link><Link className={buttonClass} href="/resumes">Tailor & export workspace</Link></div></section>
         <div className="mt-5 flex flex-wrap gap-2"><button disabled={busy || closedIds.includes(job.id)} className={primaryClass} onClick={() => void act(job.id, "apply")}>{closedIds.includes(job.id) ? "Listing no longer available" : busy ? "Working…" : job.source === "Himalayas" ? "Apply via Himalayas" : "Apply on employer site"}</button><button disabled={busy} className={buttonClass} onClick={() => void act(job.id, state?.saved ? "unsave" : "save")}>{state?.saved ? "Unsave" : "Save"}</button><button disabled={busy} className={buttonClass} onClick={() => void act(job.id, state?.hidden ? "restore" : "hide")}>{state?.hidden ? "Restore" : "Not interested"}</button></div>
-        {state?.apply_started_at && !state.application_id && <section className="mt-4 rounded-md border border-accent/40 p-4"><h3 className="font-semibold">Did you apply?</h3><p className="mt-2 text-sm text-text-secondary">Opening the employer page does not submit an application. Confirm when done.</p>{safeJobUrl(state.snapshot.applicationUrl) && <a href={safeJobUrl(state.snapshot.applicationUrl)!} target="_blank" rel="noopener noreferrer" className="mt-3 inline-block text-sm font-semibold text-accent hover:underline">Open employer application ↗</a>}<div className="mt-4 flex flex-wrap items-end gap-3"><label className="text-sm">Date applied<input type="date" className={inputClass} value={appliedDate} max={localDate()} onChange={(e) => setAppliedDate(e.target.value)} /></label><button disabled={busy} className={primaryClass} onClick={() => void act(job.id, "confirm")}>Yes, I applied</button><button disabled={busy} className={buttonClass} onClick={() => void act(job.id, "dismiss")}>Not yet</button></div></section>}
+        {state?.apply_started_at && !state.application_id && <section className="mt-4 rounded-md border border-accent/40 p-4"><h3 className="font-semibold">Did you apply?</h3><p className="mt-2 text-sm text-text-secondary">Opening the employer page does not submit an application. Confirm when done.</p>{safeJobUrl(state.snapshot.applicationUrl) && <a data-employer-application href={safeJobUrl(state.snapshot.applicationUrl)!} target="_blank" rel="noopener noreferrer" className="mt-3 inline-block text-sm font-semibold text-accent hover:underline">Open employer application ↗</a>}<div className="mt-4 flex flex-wrap items-end gap-3"><label className="text-sm">Date applied<input type="date" className={inputClass} value={appliedDate} max={localDate()} onChange={(e) => setAppliedDate(e.target.value)} /></label><button disabled={busy} className={primaryClass} onClick={() => void act(job.id, "confirm")}>Yes, I applied</button><button disabled={busy} className={buttonClass} onClick={() => void act(job.id, "dismiss")}>Not yet</button></div></section>}
         {state?.application_id && <p className="mt-4 text-sm text-success">Already in your tracker. <Link className="underline" href="/applications">View Applications</Link></p>}
         <section className="mt-5"><h3 className="text-sm font-semibold mb-2">Job Description</h3>{job.descriptionPending ? <p role="status" className="text-sm text-text-secondary">{detailError ?? "Loading full requirements from the employer…"} <a href={job.sourceUrl} target="_blank" rel="noopener noreferrer" className="text-accent underline">Original listing ↗</a></p> : <div className="text-sm text-text-secondary whitespace-pre-wrap max-h-[400px] overflow-y-auto">{job.description}</div>}</section>
       </div> : <div className="p-6"><h2 className="text-lg font-semibold">Job details</h2><p role="status" className="mt-3 text-sm text-text-secondary">{detailError ?? "Loading the original listing…"}</p><button className={buttonClass + " mt-4"} onClick={() => setSelected(null)}>Close</button></div>}
