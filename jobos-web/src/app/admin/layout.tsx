@@ -1,12 +1,13 @@
 /**
  * Admin section layout with server-side authorization guard.
  *
- * All /admin/* routes are protected. Non-admins are redirected to forbidden page.
+ * All /admin/* routes are protected by the same authorization check.
  */
 
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { isAdmin } from '@/lib/analytics/admin';
+import ForbiddenPage from './forbidden/page';
 import './analytics/admin-analytics.css';
 
 export default async function AdminLayout({
@@ -27,7 +28,9 @@ export default async function AdminLayout({
   // Require admin authorization
   const authorized = await isAdmin(user.id);
   if (!authorized) {
-    redirect('/admin/forbidden');
+    // The standalone forbidden page inherits this layout too. Rendering its
+    // view here avoids a redirect back into the same authorization check.
+    return <ForbiddenPage />;
   }
 
   return <>{children}</>;
