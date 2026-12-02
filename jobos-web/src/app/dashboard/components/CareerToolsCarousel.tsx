@@ -19,7 +19,7 @@ export default function CareerToolsCarousel() {
   useEffect(() => {
     if (paused) return;
     const timer = window.setInterval(() => {
-      if (!document.hidden && !container.current?.querySelector("a:focus-visible")) {
+      if (!document.hidden && container.current?.clientWidth && !container.current.querySelector("a:focus-visible")) {
         setIndex(previous => (previous + 1) % tools.length);
       }
     }, 4500);
@@ -27,12 +27,12 @@ export default function CareerToolsCarousel() {
   }, [paused]);
 
   return (
-    <aside ref={container} className="product-panel career-carousel h-fit" aria-label="Career tools">
+    <aside ref={container} className="product-panel career-carousel hidden h-fit md:block" aria-label="Career tools">
       <h2>Career tools</h2>
       <div className="career-carousel-viewport">
         <div className="career-carousel-track" style={{ transform: `translateX(-${index * 100}%)` }}>
           {tools.map((tool, slide) => <Link key={tool.href} href={tool.href} className="career-carousel-slide" tabIndex={slide === index ? 0 : -1} aria-hidden={slide !== index}>
-            <Image className="career-carousel-image" src={`/career-tools/${["resume-match", "resume-templates", "cover-letter-templates", "recruiter-outreach", "job-alerts"][slide]}.webp`} width={672} height={840} sizes="(max-width: 767px) calc(100vw - 70px), 336px" loading={slide === 0 ? "eager" : "lazy"} alt={`${tool.title} — ${tool.detail}`} />
+            <Image className="career-carousel-image" src={`/career-tools/${["resume-match", "resume-templates", "cover-letter-templates", "recruiter-outreach", "job-alerts"][slide]}.webp`} width={672} height={840} sizes="336px" alt={`${tool.title} — ${tool.detail}`} />
             <div className="career-carousel-copy sr-only">
               <strong>{tool.title}</strong>
               <span>{tool.detail}</span>

@@ -91,6 +91,10 @@ test("permits Meta test parameters and the site's public job-search URLs", () =>
     "/jobs/alert/greenhouse%3Aacme%3A123?fbp_debug=1&utm_source=facebook",
   ]) assert.equal(e.api.permittedPixelPage(new URL("https://www.jobtrackos.online" + path)), true, path);
   assert.equal(e.api.permittedPixelPage(new URL("https://www.jobtrackos.online/signup?q=anything")), false);
+  assert.equal(e.api.permittedPixelPage(new URL("https://www.jobtrackos.online/signup?next=%2Frecruiters")), true);
+  for (const next of ["/recruiters?email=private@example.com", "/profile/person", "//other.example", "/jobs#private"]) {
+    assert.equal(e.api.permittedPixelPage(new URL("https://www.jobtrackos.online/signup?next=" + encodeURIComponent(next))), false);
+  }
 });
 
 test("public search and Meta test URLs still require consent and deduplicate events", () => {

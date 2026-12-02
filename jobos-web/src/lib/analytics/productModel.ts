@@ -1,5 +1,5 @@
 /** Deliberately small, content-free analytics payloads. Never accept arbitrary metadata. */
-export const CLIENT_EVENTS = ["page_view", "job_search", "job_view", "apply_login_prompt", "apply_click", "employer_open", "template_selected", "pro_view", "checkout_open", "recruiter_view", "outreach_draft_created", "mail_composer_open", "letter_tailored"] as const;
+export const CLIENT_EVENTS = ["page_view", "job_search", "job_view", "apply_login_prompt", "apply_click", "employer_open", "template_selected", "pro_view", "checkout_open", "recruiter_view", "outreach_draft_created", "mail_composer_open", "letter_tailored", "signup_opened", "signup_attempted", "signup_code_requested", "signup_error", "signup_verified"] as const;
 export type ClientEvent = typeof CLIENT_EVENTS[number];
 export type ProductEvent = ClientEvent | "document_saved" | "document_exported" | "resume_tailored" | "letter_tailored" | "recruiter_unlocked" | "generation_failed";
 export const EVENT_NAMES: readonly string[] = [...CLIENT_EVENTS, "document_saved", "document_exported", "resume_tailored", "letter_tailored", "recruiter_unlocked", "generation_failed"];
@@ -30,7 +30,16 @@ export function parseProductEvent(value: unknown) {
   if (row.session !== undefined && (typeof row.session !== "string" || !UUID.test(row.session))) return null;
   return { id: row.id, event: row.event as ClientEvent, session: typeof row.session === "string" ? row.session : null, properties: eventProperties(row.properties) };
 }
-export function analyticsPeriod(value: string | null): 7 | 28 | 90 | null { return value === null || value === "28" ? 28 : value === "7" ? 7 : value === "90" ? 90 : null; }
+const SIGNUP_WINDOW_MS = 30 * 60_000;
+
+/** The server also checks these Supabase-owned timestamps before recording a conversion. */
+export function isRecentVerifiedSignup(user: { created_at: string; email_confirmed_at?: string }, now = Date.now()) {
+  const created = Date.parse(user.created_at);
+  const confirmed = Date.parse(user.email_confirmed_at ?? "");
+  return created >= now - SIGNUP_WINDOW_MS && created <= now
+    && confirmed >= created && confirmed <= now;
+}
+export function analyticsPeriod(value: string | null): 1 | 7 | 28 | 90 | null { return value === "1" ? 1 : value === null || value === "28" ? 28 : value === "7" ? 7 : value === "90" ? 90 : null; }
 export function csvCell(value: unknown): string {
   const text = value == null ? "" : String(value);
   // Neutralise spreadsheet formulas, including leading whitespace/control characters.

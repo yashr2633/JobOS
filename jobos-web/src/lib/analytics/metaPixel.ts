@@ -5,6 +5,10 @@ export const MARKETING_CONSENT_KEY = "jobtrackos_marketing_consent_v1";
 export const MARKETING_CONSENT_EVENT = "jobtrackos:marketing-consent";
 const REGISTRATION_KEY = "jobtrackos_meta_registration_v1";
 const OAUTH_KEY = "jobtrackos_meta_signup_intent_v1";
+const SAFE_SIGNUP_DESTINATIONS = new Set([
+  "/", "/jobs", "/recruiters", "/resumes", "/resume-match", "/resume-builder",
+  "/cover-letter", "/applications", "/settings/alerts", "/profile",
+]);
 type Pixel = ((...args: unknown[]) => void) & {
   callMethod?: (...args: unknown[]) => void;
   queue: unknown[][];
@@ -53,6 +57,10 @@ export function permittedPixelPage(url: URL): boolean {
   for (const [key, value] of url.searchParams) {
     if (/^(utm_(source|medium|campaign|content|term)|fbclid|fbp_debug|test_event_code)$/.test(key)) {
       if (value.length > 200 || !/^[a-zA-Z0-9_.~-]*$/.test(value)) return false;
+    } else if (url.pathname === "/signup" && key === "next") {
+      // The Pixel includes the browser URL. Allow only known static feature
+      // destinations, with no nested queries, account identifiers or fragments.
+      if (!SAFE_SIGNUP_DESTINATIONS.has(value)) return false;
     } else if (jobSearch && ["q", "company", "location"].includes(key)) {
       if (!publicText(value, key === "q" ? 120 : 100)) return false;
     } else if (jobSearch && Object.hasOwn(choices, key)) {

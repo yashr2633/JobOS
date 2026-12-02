@@ -16,6 +16,8 @@ import { buildSupabaseOAuthCallbackUrl } from "@/lib/supabase/oauthRedirect";
 import { safeNextPath } from "@/lib/supabase/safeNextPath";
 import OtpStep from "../OtpStep";
 import { metaRegistrationComplete, metaSignupIntent } from "@/lib/analytics/metaPixel";
+import { productEvent, productSignupIntent } from "@/lib/analytics/productClient";
+import { isRecentVerifiedSignup } from "@/lib/analytics/productModel";
 
 function signUpDestination() {
   return typeof window === "undefined" ? "/" : safeNextPath(new URL(window.location.href).searchParams.get("next"));
@@ -87,8 +89,14 @@ export default function SignupPage() {
       type: VERIFY_OTP_TYPE.signup,
     });
 
-    if (verifyError) throw new Error(describeOtpError(verifyError.message));
-    if (data.session && data.user) metaRegistrationComplete(data.user.id);
+    if (verifyError || !data.session || !data.user) {
+      productEvent("signup_error", { workflow: "email", reason: "verification_failed" });
+      throw new Error(verifyError ? describeOtpError(verifyError.message) : "Your account could not be verified. Try again.");
+    }
+    if (isRecentVerifiedSignup(data.user)) {
+      productEvent("signup_verified", { workflow: "email" });
+      metaRegistrationComplete(data.user.id);
+    }
 
     // Verified: a session now exists, so land the user in the product.
     router.push(destination());
@@ -102,15 +110,20 @@ export default function SignupPage() {
       email: email.trim(),
     });
 
-    if (resendError) throw new Error(describeOtpError(resendError.message));
+    if (resendError) {
+      productEvent("signup_error", { workflow: "email", reason: "resend_failed" });
+      throw new Error(describeOtpError(resendError.message));
+    }
     setCodeSentAt(Date.now());
   }
 
   async function handleEmailSignup(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    productEvent("signup_attempted", { workflow: "email" });
 
     if (!isPlausibleEmail(email)) {
+      productEvent("signup_error", { workflow: "email", reason: "invalid_email_format" });
       setError("Enter a valid email address.");
       return;
     }
@@ -119,6 +132,7 @@ export default function SignupPage() {
     // immediate, specific message. The provider remains authoritative.
     const check = validateNewPassword(password, password);
     if (!check.ok) {
+      productEvent("signup_error", { workflow: "email", reason: "password_validation" });
       setError(check.error);
       return;
     }
@@ -135,6 +149,7 @@ export default function SignupPage() {
 
       // Auth can return no session without confirming delivery.
       if (!data.session) {
+        productEvent("signup_code_requested", { workflow: "email" });
         setCodeSentAt(Date.now());
         setAwaitingCode(true);
         setLoading(null);
@@ -143,10 +158,14 @@ export default function SignupPage() {
 
       // Confirmation is disabled on this project, so the account is already
       // usable and there is no code to enter.
-      if (data.user) metaRegistrationComplete(data.user.id);
+      if (data.user && isRecentVerifiedSignup(data.user)) {
+        productEvent("signup_verified", { workflow: "email" });
+        metaRegistrationComplete(data.user.id);
+      }
       router.push(destination());
       router.refresh();
     } catch (err: unknown) {
+      productEvent("signup_error", { workflow: "email", reason: "signup_request_failed" });
       setError(
         describeSignUpError(
           err instanceof Error ? err.message : "Failed to sign up."
@@ -159,6 +178,8 @@ export default function SignupPage() {
   async function handleGoogleSignup() {
     setError(null);
     setLoading("google");
+    productEvent("signup_attempted", { workflow: "google" });
+    productSignupIntent(true);
     metaSignupIntent(true);
 
     try {
@@ -171,6 +192,8 @@ export default function SignupPage() {
 
       if (oauthError) throw new Error(oauthError.message);
     } catch (err: unknown) {
+      productSignupIntent(false);
+      productEvent("signup_error", { workflow: "google", reason: "oauth_start_failed" });
       metaSignupIntent(false);
       setError(
         err instanceof Error ? err.message : "Failed to sign up with Google."

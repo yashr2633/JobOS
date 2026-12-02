@@ -10,10 +10,27 @@ export function attribution(): Attribution {
   const fresh = eventProperties({ source: source || referrer, medium: params.get("utm_medium") ?? undefined, campaign: params.get("utm_campaign") ?? undefined, content: params.get("utm_content") ?? undefined });
   try {
     const old = JSON.parse(sessionStorage.getItem("jobos_analytics_attribution") ?? "null");
-    if (old && typeof old.expires === "number" && old.expires > Date.now()) return eventProperties(old.value) as Attribution;
+    if (!source && old && typeof old.expires === "number" && old.expires > Date.now()) return eventProperties(old.value) as Attribution;
     sessionStorage.setItem("jobos_analytics_attribution", JSON.stringify({ value: fresh, expires: Date.now() + 30 * 60_000 }));
   } catch {}
   return fresh as Attribution;
+}
+
+const SIGNUP_INTENT = "jobos_analytics_signup_intent";
+
+export function productSignupIntent(start?: boolean) {
+  try {
+    if (start === true) {
+      if (navigator.doNotTrack === "1" || (navigator as Navigator & { globalPrivacyControl?: boolean }).globalPrivacyControl) return 0;
+      sessionStorage.setItem(SIGNUP_INTENT, String(Date.now()));
+    } else if (start === false) {
+      sessionStorage.removeItem(SIGNUP_INTENT);
+    } else {
+      const started = Number(sessionStorage.getItem(SIGNUP_INTENT));
+      if (started > 0 && Date.now() - started < 30 * 60_000) return started;
+    }
+  } catch { /* Blocked storage should never affect OAuth. */ }
+  return 0;
 }
 export function productEvent(event: ClientEvent, properties: Record<string, unknown> = {}) {
   try {

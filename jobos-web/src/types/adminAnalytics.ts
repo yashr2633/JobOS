@@ -1,11 +1,11 @@
-export type AdminPeriod = 7 | 28 | 90;
+export type AdminPeriod = 1 | 7 | 28 | 90;
 export interface AdminPerson { id: string; name: string | null; email: string | null; createdAt: string; lastActivity: string | null; lastSignIn: string | null; pro: boolean; source: string; employer: boolean }
 export interface ProductRecord { id: string; user_id: string | null; event_name: string; properties: Record<string, string | number>; occurred_at: string }
 export interface AdminSnapshot {
-  version: 2; generatedAt: string; from: string; until: string; days: AdminPeriod; includeStaff: boolean; trackingSince: string | null; historicalTrackingSince: string | null;
+  version: 2; generatedAt: string; from: string; until: string; days: AdminPeriod; granularity?: "hour" | "day"; includeStaff: boolean; trackingSince: string | null; historicalTrackingSince: string | null;
   users: { registered: number; new: number; active: number; returning: number; activatedNew: number; proActive: number; paying: number };
   retention: { day: number; eligible: number; returned: number }[];
-  trend: { day: string; signups: number; active: number }[];
+  trend: { day: string; until?: string; signups: number; active: number }[];
   people: { page: number; pageSize: number; total: number; rows: AdminPerson[] };
   events: { event_name: string; events: number; users: number; sessions: number }[];
   sources: { source: string; pageViews: number; sessions: number; signups: number }[];

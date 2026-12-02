@@ -172,6 +172,12 @@ h1, h2, h3, h4, p, dd, li, span, a, td, th, label {
   padding-bottom: calc(4rem + env(safe-area-inset-bottom, 0px));
 }
 
+@media (max-width: 767px) {
+  body:has(.jobtrackos-mobile-nav) .marketing-cookie-control {
+    bottom: calc(68px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
 @media (min-width: 768px) {
   .pb-mobile-nav {
     padding-bottom: 0;

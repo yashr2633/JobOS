@@ -9,6 +9,7 @@ export default function ProductAnalytics() {
   useEffect(() => {
     if (!path || /^\/(admin|auth|api)(\/|$)/.test(path) || seen.current === path) return;
     seen.current = path; productEvent("page_view");
+    if (path === "/signup") productEvent("signup_opened");
     if (/^\/(opportunities|jobs\/alert)\//.test(path)) productEvent("job_view");
     if (path === "/recruiters") productEvent("recruiter_view");
   }, [path]);

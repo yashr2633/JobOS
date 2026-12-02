@@ -1,6 +1,7 @@
+import { createHash } from "node:crypto";
 import { createClient } from "@/lib/supabase/server";
 import { isDocumentRequestOrigin } from "@/lib/documents/requestOrigin";
-import { parseProductEvent } from "@/lib/analytics/productModel";
+import { isRecentVerifiedSignup, parseProductEvent } from "@/lib/analytics/productModel";
 import { recordProductEvent } from "@/lib/analytics/productServer";
 export const runtime = "nodejs";
 const attempts = new Map<string, { count: number; until: number }>();
@@ -26,7 +27,15 @@ export async function POST(request: Request) {
   let value; try { value = parseProductEvent(JSON.parse(raw)); } catch { return new Response(null, { status: 400, headers }); }
   if (!value) return new Response(null, { status: 400, headers });
   const { data: { user } } = await (await createClient()).auth.getUser();
+  let eventId = value.id;
+  if (value.event === "signup_verified") {
+    if (!user || !isRecentVerifiedSignup(user)) return new Response(null, { status: 422, headers });
+    // Authenticated email and OAuth flows share a single conversion per account,
+    // even if the client retries after leaving signup.
+    const hash = createHash("sha256").update(`jobtrackos:signup_verified:${user.id}`).digest("hex");
+    eventId = `${hash.slice(0, 8)}-${hash.slice(8, 12)}-${hash.slice(12, 16)}-${hash.slice(16, 20)}-${hash.slice(20, 32)}`;
+  }
   // IP addresses and user agents are used only for the in-memory burst guard; never persisted.
-  await recordProductEvent(user?.id ?? null, value.event, value.properties, value.session, value.id);
+  await recordProductEvent(user?.id ?? null, value.event, value.properties, value.session, eventId);
   return new Response(null, { status: 204, headers });
 }

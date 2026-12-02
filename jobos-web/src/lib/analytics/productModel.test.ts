@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { analyticsPath, analyticsPeriod, csvCell, eventProperties, parseProductEvent } from "./productModel.ts";
+import { analyticsPath, analyticsPeriod, csvCell, eventProperties, isRecentVerifiedSignup, parseProductEvent } from "./productModel.ts";
 const id = "11111111-1111-4111-8111-111111111111";
 test("client telemetry cannot assert payments or server-confirmed success", () => {
   for (const event of ["payment_captured", "document_exported", "resume_tailored", "recruiter_unlocked", "generation_failed"]) assert.equal(parseProductEvent({ id, event }), null);
@@ -18,8 +18,31 @@ test("page paths drop query tokens and dynamic identifiers; admin/auth paths are
   assert.equal(analyticsPath("/opportunities/smartrecruiters%3ABoard%3A12345678"), "/opportunities/:id");
   for (const path of ["//evil.test", "/admin/analytics", "/auth/callback", "/api/private", "https://x.test"]) assert.equal(analyticsPath(path), undefined);
 });
+test("signup telemetry carries attribution without retaining form fields", () => {
+  const event = parseProductEvent({
+    id: "2a6964a6-65f1-4592-a60c-b0369360095d",
+    event: "signup_error",
+    properties: {
+      source: "meta", campaign: "jobtrackos_india_lpv", workflow: "email", reason: "verification_failed",
+      path: "/signup?email=candidate@example.com", email: "candidate@example.com", password: "ExamplePassword", otp: "123456",
+    },
+  });
+  assert.deepEqual(event?.properties, {
+    source: "meta", campaign: "jobtrackos_india_lpv", workflow: "email", reason: "verification_failed", path: "/signup",
+  });
+});
+
+test("registration requires a recent account with a successful email confirmation", () => {
+  const now = Date.parse("2026-12-02T10:00:00Z");
+  const user = { created_at: "2026-12-02T09:57:00Z", email_confirmed_at: "2026-12-02T09:58:00Z" };
+  assert.equal(isRecentVerifiedSignup(user, now), true);
+  assert.equal(isRecentVerifiedSignup({ ...user, email_confirmed_at: undefined }, now), false);
+  assert.equal(isRecentVerifiedSignup({ ...user, created_at: "2026-11-30T09:57:00Z" }, now), false);
+  assert.equal(isRecentVerifiedSignup({ ...user, email_confirmed_at: "2026-12-02T10:05:00Z" }, now), false);
+});
+
 test("periods and CSV exports reject misleading filters and neutralise spreadsheet formulas", () => {
-  assert.equal(analyticsPeriod(null), 28); assert.equal(analyticsPeriod("7"), 7); assert.equal(analyticsPeriod("90"), 90);
+  assert.equal(analyticsPeriod("1"), 1); assert.equal(analyticsPeriod("24"), null); assert.equal(analyticsPeriod(null), 28); assert.equal(analyticsPeriod("7"), 7); assert.equal(analyticsPeriod("90"), 90);
   assert.equal(analyticsPeriod("-7"), null); assert.equal(analyticsPeriod("28x"), null);
   assert.equal(csvCell('a,"b"'), '"a,""b"""');
   assert.equal(csvCell(" =HYPERLINK(\"x\")").startsWith('"\''), true);
