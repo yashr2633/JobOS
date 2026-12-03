@@ -73,10 +73,27 @@ test("SEO routing leaves OAuth/APIs/private workspaces protected and consolidate
   }
   const redirects = await nextConfig.redirects!();
   assert.ok(redirects.length);
+  assert.ok(redirects.some(rule => rule.source === "/privacy-policy"));
+  assert.ok(redirects.some(rule => rule.source === "/opportunities/:id"));
+  assert.ok(redirects.some(rule => rule.source === "/job-sitemap.xml"));
   for (const rule of redirects) {
-    assert.ok(!/^\/(api|auth|resumes|applications|employer)/.test(rule.source));
-    assert.ok(rule.has?.some(item => item.type === "host" && item.value === "jobtrackos.vercel.app"));
+    assert.ok(!/^\/(api|auth|resumes|applications|employer|login|signup|profile|admin|recruiters)(?:\/|$)/.test(rule.source));
+    const host = rule.has?.find(item => item.type === "host")?.value;
+    assert.ok(host);
+    const pattern = new RegExp(`^(?:${host})$`);
+    for (const alias of ["jobtrackos.vercel.app", "jobtrackos.netlify.app"]) assert.ok(pattern.test(alias));
+    for (const canonical of ["www.jobtrackos.online", "jobtrackos.online", "jobtrackosXnetlifyXapp", "unrelated.netlify.app"]) assert.ok(!pattern.test(canonical));
     assert.ok(rule.missing?.some(item => item.type === "query" && item.key === "code"));
+    assert.ok(rule.missing?.some(item => item.type === "query" && item.key === "error"));
     assert.ok(rule.missing?.some(item => item.type === "header" && item.key === "cookie"));
+    assert.equal(rule.destination, `https://www.jobtrackos.online${rule.source}`);
+    assert.equal(rule.permanent, true);
+  }
+});
+
+test("async public canonical metadata is not streamed outside the HTML head", () => {
+  assert.ok(nextConfig.htmlLimitedBots instanceof RegExp);
+  for (const agent of ["Mozilla/5.0", "Googlebot/2.1", "Googlebot Smartphone", "facebookexternalhit"]) {
+    assert.ok(nextConfig.htmlLimitedBots.test(agent));
   }
 });
